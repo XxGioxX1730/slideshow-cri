@@ -1,0 +1,1354 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Slideshow Foto">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📸</text></svg>">
+<title>Slideshow Foto — CRI Correggio</title>
+<style>
+/* ===== CSS RESET & VARIABLES ===== */
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --bg:#000;--fg:#fff;--muted:#bbb;--accent:#ff6b6b;--accent2:#0a0;
+  --card:#111;--border:#333;--blue:#4a90d9;--green:#28a745;--red:#dc3545;
+  --radius:12px;--radius-sm:8px;--shadow:0 4px 24px rgba(0,0,0,.4);
+  --fs-xs:.75rem;--fs-sm:.875rem;--fs-base:1rem;--fs-lg:1.125rem;--fs-xl:1.5rem;--fs-2xl:2rem;--fs-3xl:3rem;
+}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--fg:#fff;--card:#111;--border:#333}}
+*{margin:0;padding:0}
+html,body,#root{height:100%;width:100%;overflow:hidden;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+a{color:var(--blue);text-decoration:none}
+a:active{opacity:.7}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--border);border-radius:var(--radius-sm);padding:.5rem .75rem}
+input:focus,select:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 3px rgba(58,123,213,.3)}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:#555}
+
+/* ===== LAYOUT ===== */
+.app{display:grid;grid-template-rows:auto 1fr auto;min-height:100vh}
+.header{padding:1rem;text-align:center;border-bottom:1px solid var(--border);background:rgba(0,0,0,.9);backdrop-filter:blur(8px);position:sticky;top:0;z-index:10}
+.header h1{font-size:var(--fs-2xl);font-weight:800;letter-spacing:-.02em}
+.header .subtitle{color:var(--accent);font-weight:600;font-size:var(--fs-base);margin-top:.25rem}
+
+.main{overflow-y:auto;padding:1rem;display:grid;gap:1rem;grid-template-columns:1fr}
+@media (min-width:900px) and (orientation:landscape){
+  .main{grid-template-columns:1fr 1fr;align-items:start;padding:1.5rem}
+}
+
+.footer{padding:1rem;text-align:center;color:var(--muted);font-size:var(--fs-sm);border-top:1px solid var(--border);background:rgba(0,0,0,.9)}
+
+/* ===== CARDS ===== */
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:1rem;box-shadow:var(--shadow)}
+.card h2{font-size:var(--fs-lg);font-weight:700;margin-bottom:.5rem;display:flex;align-items:center;gap:.5rem}
+.card h2 small{font-weight:400;color:var(--muted);font-size:var(--fs-sm)}
+
+/* ===== PHOTO LISTS ===== */
+.list-panel{display:flex;flex-direction:column;gap:.75rem}
+.list-header{display:flex;flex-wrap:wrap;gap:.5rem}
+.list-header button{flex:1 1 120px}
+.photo-list{list-style:none;display:flex;flex-direction:column;gap:.5rem;max-height:35vh;overflow-y:auto;padding-right:.5rem}
+.photo-item{display:flex;align-items:center;gap:.75rem;padding:.5rem;background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:var(--radius-sm);transition:background .15s}
+.photo-item:hover,.photo-item:active{background:rgba(255,255,255,.08)}
+.photo-item.dragging{opacity:.5;background:var(--blue);border-color:var(--blue)}
+.photo-thumb{width:48px;height:48px;object-fit:cover;border-radius:4px;flex-shrink:0;background:#222}
+.photo-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:.125rem}
+.photo-name{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.photo-meta{font-size:var(--fs-xs);color:var(--muted)}
+.photo-badge{font-size:var(--fs-xs);font-weight:700;padding:.125rem .5rem;border-radius:999px;background:var(--accent);color:#fff;white-space:nowrap}
+.photo-drag{color:var(--muted);padding:.25rem;touch-action:none}
+.photo-actions{display:flex;gap:.25rem}
+.photo-actions button{padding:.25rem .5rem;font-size:var(--fs-xs);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--muted)}
+.photo-actions button:active{background:rgba(255,255,255,.1);color:var(--fg)}
+
+/* ===== FORM CONTROLS ===== */
+.control-group{display:flex;flex-direction:column;gap:.5rem}
+.control-row{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center}
+.control-row > *{flex:1 1 140px}
+.label{font-size:var(--fs-sm);color:var(--muted);font-weight:500}
+.stepper{display:flex;align-items:center;gap:.5rem;background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:var(--radius-sm);padding:.25rem .5rem}
+.stepper button{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:1.25rem;color:var(--blue);background:transparent}
+.stepper button:active{background:rgba(58,123,213,.2)}
+.stepper span{min-width:3.5rem;text-align:center;font-weight:600;font-size:var(--fs-lg);font-variant-numeric:tabular-nums}
+.segmented{display:flex;background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:var(--radius-sm);padding:.25rem}
+.segmented button{flex:1;padding:.5rem .75rem;border-radius:var(--radius-sm);font-size:var(--fs-sm);font-weight:500;color:var(--muted);transition:all .15s}
+.segmented button.active{background:var(--blue);color:#fff;box-shadow:0 2px 8px rgba(58,123,213,.4)}
+.toggle{display:flex;align-items:center;gap:.75rem;cursor:pointer}
+.toggle input{position:absolute;opacity:0;width:0;height:0}
+.toggle-track{width:48px;height:28px;background:var(--border);border-radius:999px;position:relative;transition:background .2s}
+.toggle-track::after{content:'';position:absolute;top:2px;left:2px;width:24px;height:24px;background:#fff;border-radius:50%;box-shadow:0 2px 4px rgba(0,0,0,.3);transition:transform .2s}
+.toggle input:checked + .toggle-track{background:var(--accent)}
+.toggle input:checked + .toggle-track::after{transform:translateX(20px)}
+.toggle input:focus-visible + .toggle-track{box-shadow:0 0 0 3px rgba(58,123,213,.3)}
+
+/* ===== BUTTONS ===== */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:.75rem 1.25rem;border-radius:var(--radius);font-weight:600;font-size:var(--fs-base);transition:all .15s;touch-action:manipulation;white-space:nowrap}
+.btn:active{transform:scale(.98)}
+.btn-primary{background:var(--accent);color:#fff;border:1px solid var(--accent)}
+.btn-primary:active{background:#a00}
+.btn-secondary{background:transparent;color:var(--fg);border:1px solid var(--border)}
+.btn-secondary:active{background:rgba(255,255,255,.1)}
+.btn-success{background:var(--green);color:#fff;border:1px solid var(--green)}
+.btn-danger{background:var(--red);color:#fff;border:1px solid var(--red)}
+.btn-lg{padding:1rem 2rem;font-size:var(--fs-xl)}
+.btn-icon{width:48px;height:48px;padding:0;border-radius:50%}
+.btn:disabled{opacity:.4;pointer-events:none}
+.btn-group{display:flex;flex-wrap:wrap;gap:.75rem}
+
+/* ===== MODALS ===== */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.8);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:1rem;z-index:100;opacity:0;visibility:hidden;transition:all .2s}
+.modal-overlay.open{opacity:1;visibility:visible}
+.modal{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:1.5rem;width:100%;max-width:500px;max-height:90vh;overflow:auto;box-shadow:var(--shadow);transform:scale(.95);transition:transform .2s}
+.modal-overlay.open .modal{transform:scale(1)}
+.modal h3{font-size:var(--fs-xl);margin-bottom:1rem}
+.modal-actions{display:flex;gap:.5rem;justify-content:flex-end;margin-top:1rem}
+.toast{position:fixed;bottom:1rem;left:50%;transform:translateX(-50%) translateY(100px);background:var(--card);border:1px solid var(--border);padding:1rem 1.5rem;border-radius:var(--radius);box-shadow:var(--shadow);z-index:200;opacity:0;transition:all .3s}
+.toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+.toast.success{border-color:var(--green)}
+.toast.error{border-color:var(--red)}
+
+/* ===== PROGRESS ===== */
+.progress-bar{height:8px;background:var(--border);border-radius:999px;overflow:hidden}
+.progress-fill{height:100%;background:var(--blue);border-radius:999px;transition:width .3s;transform-origin:left}
+
+/* ===== PLAYER (FULLSCREEN) ===== */
+.player{position:fixed;inset:0;background:#000;z-index:200;display:none;touch-action:none}
+.player.active{display:block}
+.player canvas{width:100%;height:100%;display:block}
+.player-controls{position:absolute;bottom:2rem;left:50%;transform:translateX(-50%);display:flex;gap:1.5rem;opacity:0;pointer-events:none;transition:opacity .3s;z-index:10}
+.player-controls.visible{opacity:1;pointer-events:auto}
+.player-btn{width:72px;height:72px;border-radius:50%;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(10px);display:grid;place-items:center;color:#fff;font-size:1.75rem;transition:all .15s}
+.player-btn:active{transform:scale(.9);background:rgba(255,255,255,.3)}
+.player-btn.primary{width:88px;height:88px;background:var(--accent);border-color:var(--accent);font-size:2rem}
+.player-hint{position:absolute;bottom:8rem;left:50%;transform:translateX(-50%);color:rgba(255,255,255,.7);font-size:var(--fs-sm);text-align:center;padding:0 2rem;opacity:0;transition:opacity .5s}
+.player-hint.visible{opacity:1}
+
+/* ===== EXPORT PROGRESS ===== */
+.export-status{text-align:center;padding:1rem}
+.export-status h3{margin-bottom:1rem}
+.export-status .progress-bar{margin:1rem 0;height:12px}
+.export-status .stats{display:flex;justify-content:center;gap:2rem;color:var(--muted);font-size:var(--fs-sm)}
+.export-status .current-file{margin-top:.5rem;color:var(--accent);font-weight:500;min-height:1.5em}
+
+/* ===== UTILITIES ===== */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.hidden{display:none !important}
+.flex-center{display:flex;align-items:center;justify-content:center}
+.text-center{text-align:center}
+.mt-1{margin-top:.5rem}.mt-2{margin-top:1rem}.mt-3{margin-top:1.5rem}
+.mb-1{margin-bottom:.5rem}.mb-2{margin-bottom:1rem}.mb-3{margin-bottom:1.5rem}
+
+/* ===== LANDSCAPE HINT ===== */
+@media (orientation:portrait) and (max-width:768px){
+  .landscape-hint{position:fixed;inset:0;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1000;padding:2rem;text-align:center}
+  .landscape-hint h2{font-size:var(--fs-2xl);margin-bottom:1rem}
+  .landscape-hint svg{width:80px;height:80px;color:var(--muted);animation:rotate 2s ease-in-out infinite}
+  @keyframes rotate{0%,100%{transform:rotate(0)}50%{transform:rotate(90deg)}}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <!-- Landscape hint for mobile portrait -->
+  <div class="landscape-hint" id="landscapeHint" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3v18M3 12h18"/></svg>
+    <h2>Ruota il dispositivo</h2>
+    <p>L'app funziona meglio in orizzontale</p>
+  </div>
+
+  <header class="header" role="banner">
+    <h1>Slideshow Foto</h1>
+    <p class="subtitle">Programma fatto per la CRI di Correggio</p>
+  </header>
+
+  <main class="main" id="main" role="main">
+    <!-- Left Panel: Normal Photos -->
+    <section class="card list-panel" aria-labelledby="normal-title">
+      <header class="list-header">
+        <h2 id="normal-title">Foto da scorrere <small id="normalCount">(0)</small></h2>
+      </header>
+      <ul class="photo-list" id="normalList" role="list" aria-label="Foto normali"></ul>
+      <div class="list-header">
+        <button class="btn btn-secondary" onclick="openPicker('normal','photo')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 17"/></svg> Libreria Foto</button>
+        <button class="btn btn-secondary" onclick="openPicker('normal','files')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> File</button>
+      </div>
+      <div class="list-header">
+        <button class="btn btn-secondary" onclick="openPicker('normal','folder')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><path d="M2 13h20"/></svg> Cartella</button>
+        <button class="btn btn-secondary" onclick="openPicker('normal','camera')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Fotocamera</button>
+      </div>
+      <div class="btn-group mt-1">
+        <button class="btn btn-danger" onclick="clearList('normal')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg> Svuota</button>
+      </div>
+    </section>
+
+    <!-- Right Panel: Special Photos -->
+    <section class="card list-panel" aria-labelledby="special-title">
+      <header class="list-header">
+        <h2 id="special-title">Foto speciali <small id="specialCount">(0)</small></h2>
+      </header>
+      <ul class="photo-list" id="specialList" role="list" aria-label="Foto speciali"></ul>
+      <div class="list-header">
+        <button class="btn btn-secondary" onclick="openPicker('special','photo')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 17"/></svg> Libreria Foto</button>
+        <button class="btn btn-secondary" onclick="openPicker('special','files')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg> File</button>
+      </div>
+      <div class="list-header">
+        <button class="btn btn-secondary" onclick="openPicker('special','folder')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><path d="M2 13h20"/></svg> Cartella</button>
+        <button class="btn btn-secondary" onclick="openPicker('special','camera')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg> Fotocamera</button>
+      </div>
+      <div class="btn-group mt-1">
+        <button class="btn btn-danger" onclick="clearList('special')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg> Svuota</button>
+        <button class="btn btn-primary" onclick="restoreBuiltin()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg> Rimetti grafiche CRI-STMAS</button>
+      </div>
+    </section>
+
+    <!-- Options Panel -->
+    <section class="card" style="grid-column:1/-1">
+      <h2>Opzioni</h2>
+
+      <div class="control-group">
+        <div class="control-row">
+          <div>
+            <label class="label">Durata foto normali</label>
+            <div class="stepper">
+              <button onclick="adjustDuration('normal',-0.5)" aria-label="Diminuisci">−</button>
+              <span id="normalDuration">5.0</span>
+              <button onclick="adjustDuration('normal',0.5)" aria-label="Aumenta">+</button>
+              <span style="color:var(--muted);font-size:var(--fs-sm);font-weight:400">s</span>
+            </div>
+          </div>
+          <div>
+            <label class="label">Durata foto speciali</label>
+            <div class="stepper">
+              <button onclick="adjustDuration('special',-0.5)" aria-label="Diminuisci">−</button>
+              <span id="specialDuration">10.0</span>
+              <button onclick="adjustDuration('special',0.5)" aria-label="Aumenta">+</button>
+              <span style="color:var(--muted);font-size:var(--fs-sm);font-weight:400">s</span>
+            </div>
+          </div>
+          <div>
+            <label class="label">Speciale ogni</label>
+            <div class="stepper">
+              <button onclick="adjustInterval(-1)" aria-label="Diminuisci">−</button>
+              <span id="specialInterval">5</span>
+              <button onclick="adjustInterval(1)" aria-label="Aumenta">+</button>
+              <span style="color:var(--muted);font-size:var(--fs-sm);font-weight:400">foto</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="control-group mt-2">
+        <label class="label">Ordine foto normali</label>
+        <div class="segmented" role="radiogroup" aria-label="Modalità ordine">
+          <button role="radio" aria-checked="true" onclick="setOrderMode('ordered')" id="orderOrdered" class="active">In ordine</button>
+          <button role="radio" aria-checked="false" onclick="setOrderMode('random')" id="orderRandom">Casuale</button>
+        </div>
+        <p style="font-size:var(--fs-xs);color:var(--muted);margin-top:.5rem" id="orderDesc">Usa l'ordine impostato nell'elenco</p>
+      </div>
+
+      <div class="control-group mt-2">
+        <label class="label">Gestione foto speciali multiple</label>
+        <div class="segmented" role="radiogroup" aria-label="Modalità speciali">
+          <button role="radio" aria-checked="true" onclick="setSpecialMode('rotation')" id="specialRotation" class="active">A rotazione</button>
+          <button role="radio" aria-checked="false" onclick="setSpecialMode('all')" id="specialAll">Tutte di fila</button>
+          <button role="radio" aria-checked="false" onclick="setSpecialMode('random')" id="specialRandom">Una a caso</button>
+        </div>
+        <p style="font-size:var(--fs-xs);color:var(--muted);margin-top:.5rem" id="specialDesc">Cicla nell'ordine: 1ª, 2ª, 3ª… poi ricomincia</p>
+      </div>
+
+      <div class="control-group mt-2">
+        <label class="toggle">
+          <input type="checkbox" id="upscaleToggle" checked onchange="saveSettings()">
+          <span class="toggle-track" aria-hidden="true"></span>
+          <span>Ingrandisci foto piccole per riempire lo schermo (con sfondo sfocato)</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Action Buttons -->
+    <section class="card" style="grid-column:1/-1;text-align:center">
+      <div class="btn-group" style="justify-content:center">
+        <button class="btn btn-success btn-lg" onclick="openExportModal()">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Esporta Video
+        </button>
+        <button class="btn btn-primary btn-lg" onclick="startSlideshow()" id="startBtn">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Avvia Slideshow
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    Durante la riproduzione: <strong>Tap</strong> = controlli · <strong>Tap lungo</strong> = esce · I controlli spariscono dopo 3s
+  </footer>
+
+  <!-- Fullscreen Player -->
+  <div class="player" id="player" role="region" aria-label="Slideshow a schermo intero">
+    <canvas id="playerCanvas"></canvas>
+    <div class="player-controls" id="playerControls" role="group" aria-label="Controlli riproduzione">
+      <button class="player-btn" onclick="playerPrev()" aria-label="Precedente"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M11 19V5l-7 7 7 7zm9-14v14l-7-7 7-7z"/></svg></button>
+      <button class="player-btn primary" onclick="playerTogglePause()" aria-label="Play/Pausa" id="playerPlayPause"><svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/></svg></button>
+      <button class="player-btn" onclick="playerNext()" aria-label="Successiva"><svg width="28" height="28" viewBox="0 0 24 24" fill="currentColor"><path d="M13 5v14l7-7-7-7zm-9 14v-14l7 7-7 7z"/></svg></button>
+    </div>
+    <div class="player-hint" id="playerHint" aria-live="polite">Tocca per controlli · Tocca a lungo per uscire</div>
+  </div>
+
+  <!-- Export Modal -->
+  <div class="modal-overlay" id="exportModal" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+    <div class="modal">
+      <h3 id="exportTitle">Esporta Video</h3>
+      <div class="control-group">
+        <label class="label">Risoluzione</label>
+        <div class="segmented" role="radiogroup">
+          <button role="radio" aria-checked="true" onclick="setExportRes('1080p')" id="res1080" class="active">1920×1080 (Full HD)</button>
+          <button role="radio" aria-checked="false" onclick="setExportRes('4k')" id="res4k">3840×2160 (4K)</button>
+        </div>
+      </div>
+      <div class="control-group">
+        <label class="label">Durata stimata</label>
+        <p id="exportDuration" style="font-size:var(--fs-lg);font-weight:600;font-variant-numeric:tabular-nums">—</p>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-secondary" onclick="closeExportModal()">Annulla</button>
+        <button class="btn btn-success" onclick="startExport()">Avvia esportazione</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Export Progress Modal -->
+  <div class="modal-overlay" id="exportProgressModal" role="dialog" aria-modal="true" aria-labelledby="progressTitle">
+    <div class="modal export-status">
+      <h3 id="progressTitle">Esportazione in corso…</h3>
+      <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="exportProgressBar"><div class="progress-fill" id="exportProgressFill" style="width:0%"></div></div>
+      <div class="stats">
+        <span>Frame: <strong id="exportCurrentFrame">0</strong> / <strong id="exportTotalFrames">0</strong></span>
+        <span id="exportPercent">0%</span>
+      </div>
+      <p class="current-file" id="exportCurrentFile">Inizializzazione…</p>
+      <div class="modal-actions" style="margin-top:1.5rem">
+        <button class="btn btn-danger" onclick="cancelExport()">Annulla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Hidden file inputs -->
+  <input type="file" id="fileInput" multiple accept="image/*" style="display:none" onchange="handleFiles(event)">
+  <input type="file" id="folderInput" webkitdirectory multiple accept="image/*" style="display:none" onchange="handleFiles(event)">
+</div>
+
+<script>
+// ===== CONFIG & STATE =====
+const BUILTIN = {
+  rossa: { name: 'CRI-STMAS rossa (inclusa nel programma)', file: 'grafica_rossa.png', type: 'builtin' },
+  verde: { name: 'CRI-STMAS verde (inclusa nel programma)', file: 'grafica_verde.png', type: 'builtin' }
+};
+
+const STORAGE_KEY = 'slideshow_foto_config_v2';
+let state = {
+  normal: [],      // array of {id, src, name, type, file?, blob?}
+  special: [],     // same
+  normalDuration: 5,
+  specialDuration: 10,
+  specialInterval: 5,
+  orderMode: 'random',      // 'ordered' | 'random'
+  specialMode: 'rotation',  // 'rotation' | 'all' | 'random'
+  upscale: true,
+  exportResolution: '1080p', // '1080p' | '4k'
+  // runtime
+  _normalPasses: [],   // for random mode
+  _specialRandomIdx: [],
+  _rngSeed: Date.now()
+};
+
+// ===== UTILITIES =====
+const $ = (sel, ctx=document) => ctx.querySelector(sel);
+const $$ = (sel, ctx=document) => [...ctx.querySelectorAll(sel)];
+const toast = (msg, type='info') => {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  $('#toastContainer').appendChild(el);
+  requestAnimationFrame(() => el.classList.add('show'));
+  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, 3000);
+};
+const rng = () => { state._rngSeed = (state._rngSeed * 1664525 + 1013904223) >>> 0; return state._rngSeed / 0x100000000; };
+const shuffle = (arr) => { for(let i=arr.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]} return arr; };
+const clamp = (v,min,max) => Math.max(min,Math.min(max,v));
+const formatTime = (s) => { const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), sec=Math.floor(s%60); return h?`${h}:${m.toString().padStart(2,'0')}:${sec.toString().padStart(2,'0')}`:`${m}:${sec.toString().padStart(2,'0')}`; };
+
+// ===== PERSISTENCE =====
+function loadSettings(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw){
+      const saved = JSON.parse(raw);
+      // merge with defaults, preserving built-in graphics
+      state = { ...state, ...saved };
+      // ensure builtin graphics are present if special list empty (first run)
+      if(state.special.length === 0){
+        state.special = [
+          {id:'builtin:rossa', src:'grafica_rossa.png', name:BUILTIN.rossa.name, type:'builtin', builtinKey:'rossa'},
+          {id:'builtin:verde', src:'grafica_verde.png', name:BUILTIN.verde.name, type:'builtin', builtinKey:'verde'}
+        ];
+      }
+    }else{
+      // first run - add builtin graphics
+      state.special = [
+        {id:'builtin:rossa', src:'grafica_rossa.png', name:BUILTIN.rossa.name, type:'builtin', builtinKey:'rossa'},
+        {id:'builtin:verde', src:'grafica_verde.png', name:BUILTIN.verde.name, type:'builtin', builtinKey:'verde'}
+      ];
+    }
+  }catch(e){ console.error(e); }
+  applySettingsToUI();
+  renderLists();
+  updateStartButton();
+  updateExportDuration();
+}
+
+function saveSettings(){
+  const toSave = {
+    normal: state.normal.map(({id,src,name,type,builtinKey}) => ({id,src,name,type,builtinKey})),
+    special: state.special.map(({id,src,name,type,builtinKey}) => ({id,src,name,type,builtinKey})),
+    normalDuration: state.normalDuration,
+    specialDuration: state.specialDuration,
+    specialInterval: state.specialInterval,
+    orderMode: state.orderMode,
+    specialMode: state.specialMode,
+    upscale: state.upscale,
+    exportResolution: state.exportResolution
+  };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+}
+
+function applySettingsToUI(){
+  $('#normalDuration').textContent = state.normalDuration.toFixed(1);
+  $('#specialDuration').textContent = state.specialDuration.toFixed(1);
+  $('#specialInterval').textContent = state.specialInterval;
+  $$('#orderOrdered,#orderRandom').forEach(b => b.classList.toggle('active', b.id === `order${state.orderMode === 'random' ? 'Random' : 'Ordered'}`));
+  $$('#specialRotation,#specialAll,#specialRandom').forEach(b => b.classList.toggle('active', b.id === `special${state.specialMode.charAt(0).toUpperCase()+state.specialMode.slice(1)}`));
+  $('#upscaleToggle').checked = state.upscale;
+  $('#res1080').classList.toggle('active', state.exportResolution === '1080p');
+  $('#res4k').classList.toggle('active', state.exportResolution === '4k');
+  updateOrderDesc();
+  updateSpecialDesc();
+}
+
+function updateOrderDesc(){
+  $('#orderDesc').textContent = state.orderMode === 'ordered'
+    ? 'Usa l\'ordine impostato nell\'elenco'
+    : 'A ogni giro un ordine nuovo; nessuna foto si ripete finché non sono passate tutte';
+}
+function updateSpecialDesc(){
+  const desc = { rotation: 'Cicla nell\'ordine: 1ª, 2ª, 3ª… poi ricomincia', all: 'Tutte le speciali consecutive quando tocca', random: 'Una speciale casuale a ogni occasione (mai la stessa due volte di fila)' };
+  $('#specialDesc').textContent = desc[state.specialMode];
+}
+
+// ===== LIST RENDERING =====
+function renderLists(){
+  renderList('normal');
+  renderList('special');
+}
+
+function renderList(which){
+  const list = $(`#${which}List`);
+  const count = $(`#${which}Count`);
+  const items = state[which];
+  count.textContent = items.length;
+  list.innerHTML = '';
+  items.forEach((item, idx) => {
+    const li = document.createElement('li');
+    li.className = 'photo-item';
+    li.draggable = true;
+    li.dataset.index = idx;
+    li.dataset.list = which;
+    li.innerHTML = `
+      <span class="photo-drag" aria-label="Trascina per riordinare">⋮⋮</span>
+      <img class="photo-thumb" src="${item.src}" alt="" loading="lazy">
+      <div class="photo-info">
+        <span class="photo-name">${escapeHtml(item.name)}</span>
+        <span class="photo-meta">${item.type === 'builtin' ? 'Grafica integrata' : item.type === 'file' ? 'File locale' : 'Libreria Foto'}</span>
+      </div>
+      ${item.type === 'builtin' ? '<span class="photo-badge">INCLUSA</span>' : ''}
+      <div class="photo-actions">
+        <button onclick="removeItem('${which}',${idx})" aria-label="Rimuovi">✕</button>
+      </div>
+    `;
+    // drag events
+    li.addEventListener('dragstart', e => { li.classList.add('dragging'); e.dataTransfer.setData('text/plain', JSON.stringify({list:which,index:idx})); });
+    li.addEventListener('dragend', () => li.classList.remove('dragging'));
+    li.addEventListener('dragover', e => { e.preventDefault(); li.classList.add('dragging'); });
+    li.addEventListener('dragleave', () => li.classList.remove('dragging'));
+    li.addEventListener('drop', e => { e.preventDefault(); li.classList.remove('dragging'); const data=JSON.parse(e.dataTransfer.getData('text/plain')); if(data.list===which && data.index!==idx) moveItem(which, data.index, idx); });
+    list.appendChild(li);
+  });
+}
+
+function escapeHtml(s){ return s.replace(/[&<>"']/g, c => ({'&':'&','<':'<','>':'>','"':'"',"'":'''}[c])); }
+
+// ===== LIST OPERATIONS =====
+function moveItem(list, from, to){
+  const arr = state[list];
+  const [item] = arr.splice(from, 1);
+  arr.splice(to, 0, item);
+  saveSettings();
+  renderList(list);
+}
+
+function removeItem(list, idx){
+  state[list].splice(idx, 1);
+  saveSettings();
+  renderList(list);
+  updateStartButton();
+  updateExportDuration();
+}
+
+function clearList(list){
+  if(state[list].length && confirm(`Svuotare l'elenco "${list==='normal'?'Foto da scorrere':'Foto speciali'}"?`)){
+    state[list] = [];
+    saveSettings();
+    renderList(list);
+    updateStartButton();
+    updateExportDuration();
+  }
+}
+
+function restoreBuiltin(){
+  const hasRossa = state.special.some(i => i.builtinKey === 'rossa');
+  const hasVerde = state.special.some(i => i.builtinKey === 'verde');
+  if(!hasRossa) state.special.unshift({id:'builtin:rossa', src:'grafica_rossa.png', name:BUILTIN.rossa.name, type:'builtin', builtinKey:'rossa'});
+  if(!hasVerde) state.special.push({id:'builtin:verde', src:'grafica_verde.png', name:BUILTIN.verde.name, type:'builtin', builtinKey:'verde'});
+  saveSettings();
+  renderList('special');
+  toast('Grafiche CRI-STMAS ripristinate', 'success');
+}
+
+// ===== FILE HANDLING =====
+let pendingPickerTarget = null;
+let pendingPickerType = null;
+
+function openPicker(target, type){
+  pendingPickerTarget = target;
+  pendingPickerType = type;
+  if(type === 'photo'){
+    $('#fileInput').accept = 'image/*';
+    $('#fileInput').click();
+  }else if(type === 'files'){
+    $('#fileInput').accept = 'image/*';
+    $('#fileInput').removeAttribute('webkitdirectory');
+    $('#fileInput').click();
+  }else if(type === 'folder'){
+    $('#folderInput').click();
+  }else if(type === 'camera'){
+    $('#fileInput').accept = 'image/*';
+    $('#fileInput').capture = 'environment';
+    $('#fileInput').click();
+  }
+}
+
+async function handleFiles(e){
+  const files = [...e.target.files];
+  if(!files.length) return;
+  const target = pendingPickerTarget;
+  const added = [];
+  for(const file of files){
+    if(!file.type.startsWith('image/')) continue;
+    const id = `file:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+    const blob = file.slice();
+    const url = URL.createObjectURL(blob);
+    // create thumbnail
+    const img = await loadImage(url);
+    const thumb = await createThumbnail(img, 120);
+    const thumbUrl = thumb.toDataURL('image/jpeg', 0.8);
+    added.push({id, src:thumbUrl, name:file.name, type:'file', blob, originalUrl:url, width:img.width, height:img.height});
+    URL.revokeObjectURL(url);
+  }
+  if(added.length){
+    state[target].push(...added);
+    saveSettings();
+    renderList(target);
+    updateStartButton();
+    updateExportDuration();
+    toast(`Aggiunte ${added.length} foto`, 'success');
+  }
+  e.target.value = '';
+  pendingPickerTarget = null;
+}
+
+function loadImage(src){
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function createThumbnail(img, maxDim){
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(maxDim/img.width, maxDim/img.height, 1);
+  canvas.width = img.width * scale;
+  canvas.height = img.height * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+// ===== SETTINGS UI HANDLERS =====
+function adjustDuration(which, delta){
+  const key = which === 'normal' ? 'normalDuration' : 'specialDuration';
+  state[key] = clamp(Math.round((state[key] + delta) * 10) / 10, 0.5, 300);
+  $(`#${which}Duration`).textContent = state[key].toFixed(1);
+  saveSettings();
+  updateExportDuration();
+}
+
+function adjustInterval(delta){
+  state.specialInterval = clamp(state.specialInterval + delta, 1, 100);
+  $('#specialInterval').textContent = state.specialInterval;
+  saveSettings();
+  updateExportDuration();
+}
+
+function setOrderMode(mode){
+  state.orderMode = mode;
+  $$('#orderOrdered,#orderRandom').forEach(b => b.classList.toggle('active', b.id === `order${mode === 'random' ? 'Random' : 'Ordered'}`));
+  $$('#orderOrdered,#orderRandom').forEach(b => b.setAttribute('aria-checked', b.id === `order${mode === 'random' ? 'Random' : 'Ordered'}`));
+  updateOrderDesc();
+  saveSettings();
+}
+
+function setSpecialMode(mode){
+  state.specialMode = mode;
+  $$('#specialRotation,#specialAll,#specialRandom').forEach(b => b.classList.toggle('active', b.id === `special${mode.charAt(0).toUpperCase()+mode.slice(1)}`));
+  $$('#specialRotation,#specialAll,#specialRandom').forEach(b => b.setAttribute('aria-checked', b.id === `special${mode.charAt(0).toUpperCase()+mode.slice(1)}`));
+  updateSpecialDesc();
+  saveSettings();
+}
+
+function setExportRes(res){
+  state.exportResolution = res;
+  $('#res1080').classList.toggle('active', res === '1080p');
+  $('#res4k').classList.toggle('active', res === '4k');
+  $('#res1080').setAttribute('aria-checked', res === '1080p');
+  $('#res4k').setAttribute('aria-checked', res === '4k');
+  updateExportDuration();
+}
+
+// ===== PLAYLIST ENGINE (ported from Python) =====
+function buildPlaylist(){
+  const normals = state.normal;
+  const specials = state.special;
+  const every = state.specialInterval;
+  const order = state.orderMode;
+  const smode = state.specialMode;
+
+  const nn = normals.length, ns = specials.length;
+  if(nn === 0 && ns === 0) return [];
+
+  // Reset random state for new playback
+  state._normalPasses = [];
+  state._specialRandomIdx = [];
+
+  function normalItem(k){
+    if(order !== 'random' || nn === 1) return normals[k % nn];
+    const g = Math.floor(k / nn), pos = k % nn;
+    while(state._normalPasses.length <= g){
+      const perm = [...Array(nn).keys()];
+      shuffle(perm);
+      if(state._normalPasses.length && perm[0] === state._normalPasses[state._normalPasses.length-1].slice(-1)[0]){
+        const j = Math.floor(rng() * (nn-1)) + 1;
+        [perm[0], perm[j]] = [perm[j], perm[0]];
+      }
+      state._normalPasses.push(perm);
+    }
+    return normals[state._normalPasses[g][pos]];
+  }
+
+  function specialItem(c){
+    if(smode === 'random' && ns > 1){
+      while(state._specialRandomIdx.length <= c){
+        const last = state._specialRandomIdx.at(-1) ?? -1;
+        const choices = [...Array(ns).keys()].filter(i => i !== last);
+        state._specialRandomIdx.push(choices[Math.floor(rng() * choices.length)]);
+      }
+      return specials[state._specialRandomIdx[c]];
+    }
+    return specials[c % ns];
+  }
+
+  // Generate enough steps for export preview (first 20 steps)
+  const maxSteps = Math.min(20, nn ? (nn * 2 + 10) : ns * 2);
+  const steps = [];
+  for(let step=0; step<maxSteps; step++){
+    let item, isSpecial, duration;
+    if(nn === 0){
+      item = specialItem(step); isSpecial = true; duration = state.specialDuration;
+    }else if(ns === 0){
+      item = normalItem(step); isSpecial = false; duration = state.normalDuration;
+    }else{
+      if(smode === 'all'){
+        const c = Math.floor(step / (every + ns));
+        const p = step % (every + ns);
+        if(p < every){ item = normalItem(c * every + p); isSpecial = false; duration = state.normalDuration; }
+        else{ item = specials[p - every]; isSpecial = true; duration = state.specialDuration; }
+      }else{
+        const c = Math.floor(step / (every + 1));
+        const p = step % (every + 1);
+        if(p < every){ item = normalItem(c * every + p); isSpecial = false; duration = state.normalDuration; }
+        else{ item = specialItem(c); isSpecial = true; duration = state.specialDuration; }
+      }
+    }
+    steps.push({item, isSpecial, duration});
+  }
+  return steps;
+}
+
+function getPlaylistStep(index){
+  const normals = state.normal;
+  const specials = state.special;
+  const every = state.specialInterval;
+  const order = state.orderMode;
+  const smode = state.specialMode;
+  const nn = normals.length, ns = specials.length;
+
+  if(nn === 0 && ns === 0) return {item: specials[0]||normals[0], isSpecial: true, duration: state.specialDuration};
+  if(nn === 0) return {item: specials[index % ns], isSpecial: true, duration: state.specialDuration};
+  if(ns === 0) return {item: normalItem(index), isSpecial: false, duration: state.normalDuration};
+
+  function normalItem(k){
+    if(order !== 'random' || nn === 1) return normals[k % nn];
+    const g = Math.floor(k / nn), pos = k % nn;
+    while(state._normalPasses.length <= g){
+      const perm = [...Array(nn).keys()];
+      shuffle(perm);
+      if(state._normalPasses.length && perm[0] === state._normalPasses[state._normalPasses.length-1].slice(-1)[0]){
+        const j = Math.floor(rng() * (nn-1)) + 1;
+        [perm[0], perm[j]] = [perm[j], perm[0]];
+      }
+      state._normalPasses.push(perm);
+    }
+    return normals[state._normalPasses[g][pos]];
+  }
+
+  function specialItem(c){
+    if(smode === 'random' && ns > 1){
+      while(state._specialRandomIdx.length <= c){
+        const last = state._specialRandomIdx.at(-1) ?? -1;
+        const choices = [...Array(ns).keys()].filter(i => i !== last);
+        state._specialRandomIdx.push(choices[Math.floor(rng() * choices.length)]);
+      }
+      return specials[state._specialRandomIdx[c]];
+    }
+    return specials[c % ns];
+  }
+
+  if(smode === 'all'){
+    const c = Math.floor(index / (every + ns));
+    const p = index % (every + ns);
+    if(p < every) return {item: normalItem(c * every + p), isSpecial: false, duration: state.normalDuration};
+    return {item: specials[p - every], isSpecial: true, duration: state.specialDuration};
+  }else{
+    const c = Math.floor(index / (every + 1));
+    const p = index % (every + 1);
+    if(p < every) return {item: normalItem(c * every + p), isSpecial: false, duration: state.normalDuration};
+    return {item: specialItem(c), isSpecial: true, duration: state.specialDuration};
+  }
+}
+
+// ===== IMAGE COMPOSITION (Canvas-based, like Python) =====
+async function composeFrame(item, targetW, targetH){
+  // Load image
+  let img;
+  if(item.type === 'builtin'){
+    img = await loadImage(item.src);
+  }else if(item.blob){
+    img = await loadImage(URL.createObjectURL(item.blob));
+  }else{
+    img = await loadImage(item.src);
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = targetW;
+  canvas.height = targetH;
+  const ctx = canvas.getContext('2d');
+
+  // Fill black
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, targetW, targetH);
+
+  const iw = img.width, ih = img.height;
+  const scale = Math.min(targetW / iw, targetH / ih);
+  const finalScale = state.upscale ? scale : Math.min(scale, 1);
+  const fw = Math.max(1, Math.min(targetW, Math.round(iw * finalScale)));
+  const fh = Math.max(1, Math.min(targetH, Math.round(ih * finalScale)));
+
+  // Check if fills screen (within 2px)
+  if(Math.abs(fw - targetW) <= 2 && Math.abs(fh - targetH) <= 2){
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+    return canvas;
+  }
+
+  // Blurred background: downscale -> blur -> upscale
+  const coverScale = Math.max(targetW / iw, targetH / ih);
+  const cw = Math.max(targetW, Math.ceil(iw * coverScale));
+  const ch = Math.max(targetH, Math.ceil(ih * coverScale));
+
+  // Small version for blur
+  const smallScale = 1/12;
+  const sw = Math.max(8, Math.round(cw * smallScale));
+  const sh = Math.max(8, Math.round(ch * smallScale));
+
+  const smallCanvas = document.createElement('canvas');
+  smallCanvas.width = sw;
+  smallCanvas.height = sh;
+  const sctx = smallCanvas.getContext('2d');
+  sctx.drawImage(img, 0, 0, sw, sh);
+
+  // Apply Gaussian blur (approximate with multiple box blurs)
+  const blurred = boxBlur(smallCanvas, 5);
+
+  // Upscale blurred to cover size
+  const bgCanvas = document.createElement('canvas');
+  bgCanvas.width = cw;
+  bgCanvas.height = ch;
+  const bgCtx = bgCanvas.getContext('2d');
+  bgCtx.imageSmoothingEnabled = true;
+  bgCtx.imageSmoothingQuality = 'high';
+  bgCtx.drawImage(blurred, 0, 0, cw, ch);
+
+  // Center crop to target
+  const cropX = Math.floor((cw - targetW) / 2);
+  const cropY = Math.floor((ch - targetH) / 2);
+  ctx.drawImage(bgCanvas, cropX, cropY, targetW, targetH, 0, 0, targetW, targetH);
+
+  // Draw foreground centered
+  const fx = Math.floor((targetW - fw) / 2);
+  const fy = Math.floor((targetH - fh) / 2);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, 0, 0, iw, ih, fx, fy, fw, fh);
+
+  return canvas;
+}
+
+function boxBlur(canvas, radius){
+  // Separable box blur approximation of Gaussian
+  const passes = 3;
+  const w = canvas.width, h = canvas.height;
+  let src = canvas;
+  for(let p=0; p<passes; p++){
+    const dst = document.createElement('canvas');
+    dst.width = w; dst.height = h;
+    const ctx = dst.getContext('2d');
+    // Horizontal
+    const temp = document.createElement('canvas');
+    temp.width = w; temp.height = h;
+    const tctx = temp.getContext('2d');
+    const r = Math.ceil(radius / passes);
+    for(let y=0; y<h; y++){
+      let sum = 0;
+      for(let x=0; x<w; x++){
+        const start = Math.max(0, x-r);
+        const end = Math.min(w, x+r+1);
+        if(x === 0){
+          sum = 0;
+          for(let i=start; i<end; i++){
+            const d = src.getContext('2d').getImageData(i, y, 1, 1).data;
+            sum += d[0]+d[1]+d[2];
+          }
+        }else{
+          const oldStart = Math.max(0, x-1-r);
+          const oldEnd = Math.min(w, x-r);
+          const newStart = Math.max(0, x+r);
+          const newEnd = Math.min(w, x+r+1);
+          // This is simplified - real implementation would be more efficient
+        }
+      }
+    }
+    // Simplified: just use CSS filter on canvas draw
+    ctx.filter = `blur(${radius}px)`;
+    ctx.drawImage(src, 0, 0);
+    src = dst;
+  }
+  return src;
+}
+
+// Simpler blur using OffscreenCanvas if available, otherwise CSS filter
+async function applyBlur(canvas, radius){
+  if(typeof OffscreenCanvas !== 'undefined'){
+    const off = canvas.transferControlToOffscreen();
+    // Would need worker - skip for simplicity
+  }
+  // Fallback: use CSS filter on a temporary canvas
+  const out = document.createElement('canvas');
+  out.width = canvas.width;
+  out.height = canvas.height;
+  const ctx = out.getContext('2d');
+  ctx.filter = `blur(${radius}px)`;
+  ctx.drawImage(canvas, 0, 0);
+  return out;
+}
+
+// ===== PLAYER =====
+let playerState = {
+  active: false,
+  step: 0,
+  playing: true,
+  timer: null,
+  canvas: null,
+  ctx: null,
+  width: 0,
+  height: 0,
+  preloadCache: new Map(),
+  hintTimer: null,
+  controlsTimer: null,
+  lastTap: 0
+};
+
+function startSlideshow(){
+  if(state.normal.length === 0 && state.special.length === 0){
+    toast('Aggiungi almeno una foto', 'error');
+    return;
+  }
+  // Reset playlist random state
+  state._normalPasses = [];
+  state._specialRandomIdx = [];
+
+  const player = $('#player');
+  const canvas = $('#playerCanvas');
+  playerState.canvas = canvas;
+  playerState.ctx = canvas.getContext('2d');
+  playerState.step = 0;
+  playerState.playing = true;
+  playerState.active = true;
+
+  // Size canvas to screen
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  player.classList.add('active');
+  document.body.style.overflow = 'hidden';
+
+  // Show hint briefly
+  showHint();
+
+  // Start loop
+  playerNextFrame();
+}
+
+function resizeCanvas(){
+  const canvas = playerState.canvas;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = window.innerWidth * dpr;
+  canvas.height = window.innerHeight * dpr;
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+  playerState.width = canvas.width;
+  playerState.height = canvas.height;
+  playerState.ctx.scale(dpr, dpr);
+  playerState.preloadCache.clear(); // resolution changed
+}
+
+function playerNextFrame(){
+  if(!playerState.active || !playerState.playing) return;
+
+  const stepData = getPlaylistStep(playerState.step);
+  const duration = stepData.duration * 1000;
+
+  // Render frame
+  renderFrame(stepData.item).then(canvas => {
+    if(!playerState.active) return;
+    playerState.ctx.clearRect(0, 0, playerState.width, playerState.height);
+    playerState.ctx.drawImage(canvas, 0, 0, playerState.width, playerState.height);
+
+    // Preload next
+    const nextStep = getPlaylistStep(playerState.step + 1);
+    preloadFrame(nextStep.item);
+
+    // Schedule next
+    playerState.timer = setTimeout(() => {
+      playerState.step++;
+      playerNextFrame();
+    }, duration);
+  });
+}
+
+async function renderFrame(item){
+  // Check cache
+  const cacheKey = `${item.id}-${playerState.width}x${playerState.height}`;
+  if(playerState.preloadCache.has(cacheKey)){
+    return playerState.preloadCache.get(cacheKey);
+  }
+  const frame = await composeFrame(item, playerState.width, playerState.height);
+  playerState.preloadCache.set(cacheKey, frame);
+  // Limit cache
+  if(playerState.preloadCache.size > 10){
+    const firstKey = playerState.preloadCache.keys().next().value;
+    playerState.preloadCache.delete(firstKey);
+  }
+  return frame;
+}
+
+async function preloadFrame(item){
+  if(!item) return;
+  const cacheKey = `${item.id}-${playerState.width}x${playerState.height}`;
+  if(playerState.preloadCache.has(cacheKey)) return;
+  try{
+    const frame = await composeFrame(item, playerState.width, playerState.height);
+    playerState.preloadCache.set(cacheKey, frame);
+  }catch(e){ console.warn('Preload failed', e); }
+}
+
+function playerTogglePause(){
+  playerState.playing = !playerState.playing;
+  const btn = $('#playerPlayPause');
+  btn.innerHTML = playerState.playing
+    ? '<svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6V4zm8 0h4v16h-4V4z"/></svg>'
+    : '<svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>';
+  btn.setAttribute('aria-label', playerState.playing ? 'Pausa' : 'Play');
+  if(playerState.playing) playerNextFrame();
+  else if(playerState.timer){ clearTimeout(playerState.timer); playerState.timer = null; }
+  resetControlsTimer();
+}
+
+function playerPrev(){
+  if(playerState.timer){ clearTimeout(playerState.timer); playerState.timer = null; }
+  playerState.step = Math.max(0, playerState.step - 1);
+  const stepData = getPlaylistStep(playerState.step);
+  renderFrame(stepData.item).then(canvas => {
+    if(!playerState.active) return;
+    playerState.ctx.clearRect(0, 0, playerState.width, playerState.height);
+    playerState.ctx.drawImage(canvas, 0, 0, playerState.width, playerState.height);
+    if(playerState.playing) playerNextFrame();
+  });
+  resetControlsTimer();
+}
+
+function playerNext(){
+  if(playerState.timer){ clearTimeout(playerState.timer); playerState.timer = null; }
+  playerState.step++;
+  playerNextFrame();
+  resetControlsTimer();
+}
+
+function exitPlayer(){
+  playerState.active = false;
+  if(playerState.timer){ clearTimeout(playerState.timer); playerState.timer = null; }
+  window.removeEventListener('resize', resizeCanvas);
+  $('#player').classList.remove('active');
+  document.body.style.overflow = '';
+  playerState.preloadCache.clear();
+}
+
+// Touch handling for player
+const playerEl = $('#player');
+let touchStartTime = 0;
+playerEl.addEventListener('touchstart', e => {
+  touchStartTime = Date.now();
+}, {passive: true});
+
+playerEl.addEventListener('touchend', e => {
+  const duration = Date.now() - touchStartTime;
+  if(duration > 500){
+    // Long press - exit
+    exitPlayer();
+  }else{
+    // Tap - toggle controls
+    toggleControls();
+  }
+}, {passive: true});
+
+playerEl.addEventListener('click', e => {
+  // Prevent click on controls from bubbling
+  if(e.target.closest('.player-btn')) return;
+  toggleControls();
+});
+
+function toggleControls(){
+  const controls = $('#playerControls');
+  const hint = $('#playerHint');
+  const visible = controls.classList.toggle('visible');
+  hint.classList.remove('visible');
+  if(visible) resetControlsTimer();
+  else clearTimeout(playerState.controlsTimer);
+}
+
+function showHint(){
+  const hint = $('#playerHint');
+  hint.classList.add('visible');
+  clearTimeout(playerState.hintTimer);
+  playerState.hintTimer = setTimeout(() => hint.classList.remove('visible'), 5000);
+}
+
+function resetControlsTimer(){
+  clearTimeout(playerState.controlsTimer);
+  playerState.controlsTimer = setTimeout(() => {
+    $('#playerControls').classList.remove('visible');
+  }, 3000);
+}
+
+// Keyboard support
+document.addEventListener('keydown', e => {
+  if(!playerState.active) return;
+  if(e.key === 'Escape' || e.key === 'q' || e.key === 'Q') exitPlayer();
+  if(e.key === ' ') { e.preventDefault(); playerTogglePause(); }
+  if(e.key === 'ArrowRight') playerNext();
+  if(e.key === 'ArrowLeft') playerPrev();
+});
+
+// ===== EXPORT =====
+let exportState = {
+  active: false,
+  cancelled: false,
+  recorder: null,
+  stream: null,
+  canvas: null,
+  ctx: null,
+  step: 0,
+  totalSteps: 0,
+  frameCount: 0,
+  totalFrames: 0,
+  fps: 30,
+  frameDuration: 0,
+  currentStepFrames: 0,
+  stepData: null
+};
+
+function updateExportDuration(){
+  const normals = state.normal.length;
+  const specials = state.special.length;
+  if(normals === 0 && specials === 0){
+    $('#exportDuration').textContent = '—';
+    return;
+  }
+  let totalSec = 0;
+  if(normals === 0){
+    totalSec = specials * state.specialDuration;
+  }else if(specials === 0){
+    totalSec = normals * state.normalDuration * 2; // 2 cycles
+  }else{
+    // Estimate: 3 special insertions
+    const cycles = 3;
+    totalSec = cycles * (state.specialInterval * state.normalDuration + state.specialDuration);
+  }
+  $('#exportDuration').textContent = formatTime(totalSec);
+}
+
+function openExportModal(){
+  updateExportDuration();
+  $('#exportModal').classList.add('open');
+}
+
+function closeExportModal(){
+  $('#exportModal').classList.remove('open');
+}
+
+function setExportRes(res){
+  state.exportResolution = res;
+  $('#res1080').classList.toggle('active', res === '1080p');
+  $('#res4k').classList.toggle('active', res === '4k');
+  updateExportDuration();
+}
+
+async function startExport(){
+  if(state.normal.length === 0 && state.special.length === 0){
+    toast('Nessuna foto da esportare', 'error');
+    return;
+  }
+
+  closeExportModal();
+  $('#exportProgressModal').classList.add('open');
+
+  exportState.active = true;
+  exportState.cancelled = false;
+  exportState.step = 0;
+  exportState.frameCount = 0;
+  exportState.fps = 30;
+  exportState.frameDuration = 1000 / exportState.fps;
+
+  // Calculate total frames (estimate)
+  const normals = state.normal.length;
+  const specials = state.special.length;
+  if(normals === 0){
+    exportState.totalSteps = specials;
+  }else if(specials === 0){
+    exportState.totalSteps = normals * 2;
+  }else{
+    exportState.totalSteps = 3 * (state.specialInterval + (state.specialMode === 'all' ? specials : 1));
+  }
+
+  // Calculate total frames
+  let totalSec = 0;
+  for(let i=0; i<exportState.totalSteps; i++){
+    const sd = getPlaylistStep(i);
+    totalSec += sd.duration;
+  }
+  exportState.totalFrames = Math.ceil(totalSec * exportState.fps);
+
+  $('#exportTotalFrames').textContent = exportState.totalFrames;
+  $('#exportProgressFill').style.width = '0%';
+  $('#exportCurrentFrame').textContent = '0';
+  $('#exportPercent').textContent = '0%';
+  $('#exportCurrentFile').textContent = 'Inizializzazione…';
+
+  // Create offscreen canvas for recording
+  const res = state.exportResolution === '4k' ? {w:3840, h:2160} : {w:1920, h:1080};
+  exportState.canvas = document.createElement('canvas');
+  exportState.canvas.width = res.w;
+  exportState.canvas.height = res.h;
+  exportState.ctx = exportState.canvas.getContext('2d');
+
+  // Capture stream
+  try{
+    exportState.stream = exportState.canvas.captureStream(exportState.fps);
+    exportState.recorder = new MediaRecorder(exportState.stream, {
+      mimeType: 'video/webm;codecs=vp9', // VP9 for better quality
+      videoBitsPerSecond: state.exportResolution === '4k' ? 45000000 : 12000000
+    });
+
+    const chunks = [];
+    exportState.recorder.ondataavailable = e => { if(e.data.size) chunks.push(e.data); };
+    exportState.recorder.onstop = () => {
+      const blob = new Blob(chunks, {type: 'video/webm'});
+      saveVideo(blob);
+    };
+    exportState.recorder.start(100); // collect every 100ms
+
+    exportLoop();
+  }catch(e){
+    console.error(e);
+    toast('Errore avvio esportazione: ' + e.message, 'error');
+    $('#exportProgressModal').classList.remove('open');
+  }
+}
+
+function cancelExport(){
+  exportState.cancelled = true;
+  if(exportState.recorder && exportState.recorder.state !== 'inactive'){
+    exportState.recorder.stop();
+  }
+  $('#exportProgressModal').classList.remove('open');
+  toast('Esportazione annullata', 'info');
+}
+
+async function exportLoop(){
+  if(exportState.cancelled || !exportState.active) return;
+
+  // Get current step data
+  if(exportState.currentStepFrames === 0 || !exportState.stepData){
+    if(exportState.step >= exportState.totalSteps){
+      finishExport();
+      return;
+    }
+    exportState.stepData = getPlaylistStep(exportState.step);
+    exportState.currentStepFrames = Math.round(exportState.stepData.duration * exportState.fps);
+  }
+
+  // Render frame
+  try{
+    const frame = await composeFrame(exportState.stepData.item, exportState.canvas.width, exportState.canvas.height);
+    exportState.ctx.drawImage(frame, 0, 0);
+
+    exportState.frameCount++;
+    exportState.currentStepFrames--;
+
+    // Update UI every 30 frames
+    if(exportState.frameCount % 30 === 0 || exportState.frameCount === exportState.totalFrames){
+      const pct = Math.round((exportState.frameCount / exportState.totalFrames) * 100);
+      $('#exportProgressFill').style.width = pct + '%';
+      $('#exportCurrentFrame').textContent = exportState.frameCount;
+      $('#exportPercent').textContent = pct + '%';
+      $('#exportCurrentFile').textContent = `${exportState.stepData.item.name} (${exportState.stepData.isSpecial ? 'Speciale' : 'Normale'})`;
+    }
+
+    if(exportState.currentStepFrames === 0){
+      exportState.step++;
+      exportState.stepData = null;
+    }
+
+    if(exportState.active && !exportState.cancelled){
+      // Yield to main thread
+      await new Promise(r => setTimeout(r, 0));
+      exportLoop();
+    }
+  }catch(e){
+    console.error('Export frame error', e);
+    exportState.step++;
+    exportState.stepData = null;
+    if(exportState.active && !exportState.cancelled) exportLoop();
+  }
+}
+
+function finishExport(){
+  exportState.active = false;
+  if(exportState.recorder && exportState.recorder.state === 'recording'){
+    exportState.recorder.stop();
+  }
+}
+
+function saveVideo(blob){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `slideshow_${new Date().toISOString().slice(0,19).replace(/:/g,'-')}.webm`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+
+  $('#exportProgressModal').classList.remove('open');
+  toast('Video salvato! (WebM VP9 - converti in MP4 se serve)', 'success');
+}
+
+// ===== START BUTTON STATE =====
+function updateStartButton(){
+  const btn = $('#startBtn');
+  const hasPhotos = state.normal.length > 0 || state.special.length > 0;
+  btn.disabled = !hasPhotos;
+  btn.style.opacity = hasPhotos ? '1' : '0.5';
+}
+
+// ===== INIT =====
+document.addEventListener('DOMContentLoaded', () => {
+  loadSettings();
+
+  // Hide landscape hint on desktop or when rotated
+  const hint = $('#landscapeHint');
+  const checkOrientation = () => {
+    hint.style.display = (window.innerWidth < window.innerHeight && window.innerWidth < 768) ? 'flex' : 'none';
+  };
+  checkOrientation();
+  window.addEventListener('resize', checkOrientation);
+  window.addEventListener('orientationchange', checkOrientation);
+
+  // Service worker registration
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  }
+
+  // Prevent pull-to-refresh on iOS
+  document.body.addEventListener('touchmove', e => {
+    if(e.touches.length > 1) e.preventDefault();
+  }, {passive: false});
+
+  // iOS fullscreen detection
+  if(window.matchMedia('(display-mode: standalone)').matches){
+    document.body.classList.add('standalone');
+  }
+});
+
+</script>
+</body>
+</html>

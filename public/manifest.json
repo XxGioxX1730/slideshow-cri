@@ -1,0 +1,21 @@
+{
+  "name": "Slideshow Foto",
+  "short_name": "Slideshow",
+  "description": "Slideshow fotografico per CRI Correggio - Fullscreen, foto normali e speciali, export video",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape-primary",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📸</text></svg>",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["photo", "video", "utilities"],
+  "lang": "it",
+  "dir": "ltr"
+}
