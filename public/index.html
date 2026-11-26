@@ -79,7 +79,7 @@ input:focus,select:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 
 .stepper span{min-width:3.5rem;text-align:center;font-weight:600;font-size:var(--fs-lg);font-variant-numeric:tabular-nums}
 .segmented{display:flex;background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:var(--radius-sm);padding:.25rem}
 .segmented button{flex:1;padding:.5rem .75rem;border-radius:var(--radius-sm);font-size:var(--fs-sm);font-weight:500;color:var(--muted);transition:all .15s}
-.segmented button.active{background:var(--blue);color:#fff;box-shadow:0 2px 8px rgba(58,123,213,.4)}
+.segmented button.active{background:var(--blue);color:#000;box-shadow:0 2px 8px rgba(0,0,0,.3)}
 .toggle{display:flex;align-items:center;gap:.75rem;cursor:pointer}
 .toggle input{position:absolute;opacity:0;width:0;height:0}
 .toggle-track{width:48px;height:28px;background:var(--border);border-radius:999px;position:relative;transition:background .2s}
@@ -91,8 +91,8 @@ input:focus,select:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 
 /* ===== BUTTONS ===== */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:.75rem 1.25rem;border-radius:var(--radius);font-weight:600;font-size:var(--fs-base);transition:all .15s;touch-action:manipulation;white-space:nowrap}
 .btn:active{transform:scale(.98)}
-.btn-primary{background:var(--accent);color:#fff;border:1px solid var(--accent)}
-.btn-primary:active{background:#a00}
+.btn-primary{background:var(--accent);color:#000;border:1px solid var(--accent)}
+.btn-primary:active{background:#cc5555}
 .btn-secondary{background:transparent;color:var(--fg);border:1px solid var(--border)}
 .btn-secondary:active{background:rgba(255,255,255,.1)}
 .btn-success{background:var(--green);color:#fff;border:1px solid var(--green)}
@@ -150,8 +150,14 @@ input:focus,select:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 
   .landscape-hint{position:fixed;inset:0;background:#000;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1000;padding:2rem;text-align:center}
   .landscape-hint h2{font-size:var(--fs-2xl);margin-bottom:1rem}
   .landscape-hint svg{width:80px;height:80px;color:var(--muted);animation:rotate 2s ease-in-out infinite}
+  .landscape-hint .hint-actions{margin-top:1.5rem;display:flex;gap:.75rem}
+  .landscape-hint .hint-actions button{padding:.75rem 1.5rem;border-radius:var(--radius);font-weight:600}
   @keyframes rotate{0%,100%{transform:rotate(0)}50%{transform:rotate(90deg)}}
 }
+
+/* Hidden by default on non-mobile or landscape */
+.landscape-hint{display:none}
+.landscape-hint.visible{display:flex}
 </style>
 </head>
 <body>
@@ -161,6 +167,10 @@ input:focus,select:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 3v18M3 12h18"/></svg>
     <h2>Ruota il dispositivo</h2>
     <p>L'app funziona meglio in orizzontale</p>
+    <div class="hint-actions">
+      <button class="btn btn-primary" onclick="dismissLandscapeHint()">Ho capito, continua</button>
+      <button class="btn btn-secondary" onclick="forceLandscapeHint()">Nascondi per questa sessione</button>
+    </div>
   </div>
 
   <header class="header" role="banner">
@@ -1320,14 +1330,29 @@ function updateStartButton(){
   btn.style.opacity = hasPhotos ? '1' : '0.5';
 }
 
+// Landscape hint dismissal
+function dismissLandscapeHint(){
+  const hint = $('#landscapeHint');
+  hint.classList.remove('visible');
+  sessionStorage.setItem('landscapeHintDismissed', 'true');
+}
+
+function forceLandscapeHint(){
+  dismissLandscapeHint();
+}
+
 // ===== INIT =====
 document.addEventListener('DOMContentLoaded', () => {
   loadSettings();
 
-  // Hide landscape hint on desktop or when rotated
+  // Landscape hint - only show on actual mobile (touch + small screen) and not dismissed
   const hint = $('#landscapeHint');
+  const isMobile = 'ontouchstart' in window && window.innerWidth < 768;
+  const dismissed = sessionStorage.getItem('landscapeHintDismissed') === 'true';
+
   const checkOrientation = () => {
-    hint.style.display = (window.innerWidth < window.innerHeight && window.innerWidth < 768) ? 'flex' : 'none';
+    const shouldShow = isMobile && window.innerWidth < window.innerHeight && !dismissed;
+    hint.classList.toggle('visible', shouldShow);
   };
   checkOrientation();
   window.addEventListener('resize', checkOrientation);
